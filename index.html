@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Фруктовый сад – обучающая игра</title>
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    background:linear-gradient(#87CEEB,#B8E986);
+    font-family:"Comic Sans MS",cursive;
+}
+canvas{display:block;margin:0 auto;}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+canvas.width=900;
+canvas.height=600;
+
+/* =========================
+   🔊 Звуки
+========================= */
+let audioCtx;
+function initSound(){audioCtx=new(window.AudioContext||window.webkitAudioContext)();}
+function play(freq,dur){
+    if(!audioCtx)return;
+    let o=audioCtx.createOscillator();
+    let g=audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value=freq;
+    g.gain.setValueAtTime(0.15,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+}
+
+/* =========================
+   🎵 Фоновая музыка
+========================= */
+let bgMusic;
+function initMusic(){
+    bgMusic=new Audio("https://cdn.pixabay.com/download/audio/2022/03/15/audio_115b9b9d1a.mp3?filename=soft-piano-ambient-110624.mp3");
+    bgMusic.loop=true;
+    bgMusic.volume=0.15;
+    bgMusic.play();
+}
+
+/* =========================
+   🍎 Фрукты
+========================= */
+const fruitSources=[
+"https://i.postimg.cc/gxVYYBKn/apple-svgrepo-com.png",
+"https://i.postimg.cc/ts3XXmzZ/banana-svgrepo-com.png",
+"https://i.postimg.cc/yDmVVrTD/orange-svgrepo-com.png",
+"https://i.postimg.cc/xXv00FPk/pear-svgrepo-com.png",
+"https://i.postimg.cc/ZW8TTDLK/tangerine-svgrepo-com.png"
+];
+let fruitImages=[];
+fruitSources.forEach(src=>{let img=new Image(); img.src=src; fruitImages.push(img);});
+
+/* =========================
+   Переменные игры
+========================= */
+let basket={x:450,y:520,width:260,height:120};
+let fruits=[];
+let score=0;
+let lives=3;
+let gameActive=true;
+let quizActive=false;
+let nextQuizScore=5;
+let currentQuiz=null;
+let quizStep=0;
+let showingAnswer=false;
+let victory=false;
+let confetti=[];
+
+/* =========================
+   20 КВИЗОВ × 2 вопроса (разнообразные)
+========================= */
+const quizzes=[
+[
+{q:"Какой фрукт растёт на дереве?",a:["Яблоко","Картофель","Морковь"],c:0},
+{q:"Какая ягода красная и сладкая?",a:["Клубника","Лук","Огурец"],c:0}
+],
+[
+{q:"Какой овощ растёт под землёй?",a:["Картофель","Груша","Вишня"],c:0},
+{q:"Какой фрукт жёлтый и изогнутый?",a:["Банан","Свёкла","Редис"],c:0}
+],
+[
+{q:"Что относится к ягодам?",a:["Черника","Капуста","Морковь"],c:0},
+{q:"Какой фрукт оранжевый и круглый?",a:["Апельсин","Баклажан","Огурец"],c:0}
+],
+[
+{q:"Какой овощ зелёный и длинный?",a:["Огурец","Груша","Персик"],c:0},
+{q:"Что растёт на кусте?",a:["Смородина","Банан","Картофель"],c:0}
+],
+[
+{q:"Какой фрукт кислый и жёлтый?",a:["Лимон","Редис","Капуста"],c:0},
+{q:"Какая ягода синяя?",a:["Черника","Свёкла","Груша"],c:0}
+],
+[
+{q:"Какой овощ фиолетовый?",a:["Баклажан","Огурец","Лимон"],c:0},
+{q:"Что растёт в саду?",a:["Яблоня","Лук","Картофель"],c:0}
+],
+[
+{q:"Какой фрукт зелёный или жёлтый?",a:["Груша","Морковь","Редис"],c:0},
+{q:"Что относится к ягодам?",a:["Малина","Картофель","Огурец"],c:0}
+],
+[
+{q:"Какой овощ растёт на грядке?",a:["Капуста","Апельсин","Банан"],c:0},
+{q:"Какой фрукт большой и зелёный?",a:["Арбуз","Лук","Свёкла"],c:0}
+],
+[
+{q:"Какой фрукт маленький и оранжевый?",a:["Мандарин","Редис","Картофель"],c:0},
+{q:"Какой овощ красный?",a:["Помидор","Груша","Банан"],c:0}
+],
+[
+{q:"Что сладкое и сочное?",a:["Виноград","Чеснок","Капуста"],c:0},
+{q:"Что растёт под землёй?",a:["Свёкла","Яблоко","Слива"],c:0}
+],
+[
+{q:"Какая ягода чёрная?",a:["Смородина","Морковь","Огурец"],c:0},
+{q:"Какой фрукт растёт на дереве?",a:["Слива","Редис","Капуста"],c:0}
+],
+[
+{q:"Какой овощ длинный?",a:["Морковь","Груша","Персик"],c:0},
+{q:"Какой фрукт круглый и красный?",a:["Яблоко","Огурец","Лук"],c:0}
+],
+[
+{q:"Что относится к ягодам?",a:["Голубика","Баклажан","Картофель"],c:0},
+{q:"Какой фрукт сладкий?",a:["Манго","Чеснок","Редис"],c:0}
+],
+[
+{q:"Какой овощ зелёный?",a:["Капуста","Апельсин","Мандарин"],c:0},
+{q:"Что растёт в саду?",a:["Груша","Свёкла","Лук"],c:0}
+],
+[
+{q:"Какой фрукт кислый?",a:["Лимон","Персик","Арбуз"],c:0},
+{q:"Какая ягода красная?",a:["Малина","Капуста","Огурец"],c:0}
+],
+[
+{q:"Что растёт под землёй?",a:["Морковь","Яблоко","Слива"],c:0},
+{q:"Какой фрукт оранжевый?",a:["Апельсин","Свёкла","Огурец"],c:0}
+],
+[
+{q:"Какой овощ круглый?",a:["Помидор","Груша","Банан"],c:0},
+{q:"Какая ягода синяя?",a:["Голубика","Лук","Морковь"],c:0}
+],
+[
+{q:"Какой фрукт растёт на дереве?",a:["Вишня","Картофель","Редис"],c:0},
+{q:"Что относится к овощам?",a:["Капуста","Яблоко","Груша"],c:0}
+],
+[
+{q:"Какой фрукт зелёный?",a:["Яблоко","Свёкла","Картофель"],c:0},
+{q:"Какая ягода маленькая и сладкая?",a:["Черника","Огурец","Лук"],c:0}
+]
+];
+
+/* =========================
+   🎊 Конфетти
+========================= */
+function createConfetti(){
+    for(let i=0;i<200;i++){
+        confetti.push({
+            x:Math.random()*canvas.width,
+            y:-20,
+            size:5+Math.random()*8,
+            speed:2+Math.random()*3,
+            color:`hsl(${Math.random()*360},100%,50%)`
+        });
+    }
+}
+
+/* =========================
+   СПАВН ФРУКТОВ
+========================= */
+function spawnFruit(){
+    if(Math.random()<0.012){
+        let type=Math.floor(Math.random()*fruitImages.length);
+        fruits.push({
+            x:Math.random()*800+50,
+            y:-60,
+            size:90,
+            type,
+            speed:2.2
+        });
+    }
+}
+
+/* =========================
+   КВИЗ
+========================= */
+function showQuiz(){
+    gameActive=false;
+    quizActive=true;
+    quizStep=0;
+    currentQuiz=quizzes[(score/5-1)%quizzes.length];
+}
+
+function answer(i){
+    if(showingAnswer)return;
+    showingAnswer=true;
+
+    let q=currentQuiz[quizStep];
+    if(i===q.c){play(650,0.3);}
+    else{play(200,0.5);score=Math.max(0,score-5);}
+
+    setTimeout(()=>{
+        if(i===q.c){
+            quizStep++;
+            if(quizStep>=2){
+                quizActive=false;
+                gameActive=true;
+                nextQuizScore+=5;
+            }
+        }else{
+            quizActive=false;
+            gameActive=true;
+        }
+        showingAnswer=false;
+    },1200);
+}
+
+/* =========================
+   ОБНОВЛЕНИЕ
+========================= */
+function update(){
+    if(gameActive && !victory){
+        spawnFruit();
+        fruits.forEach((f,i)=>{
+            f.y+=f.speed;
+
+            // проверка на попадание в корзину
+            if(f.x>basket.x-basket.width/2 && f.x<basket.x+basket.width/2 && f.y+f.size/2>basket.y-basket.height/2){
+                fruits.splice(i,1);
+                score++;
+                play(500,0.2);
+                if(score===nextQuizScore) showQuiz();
+                if(score>=50){
+                    victory=true;
+                    createConfetti();
+                    play(900,0.6);
+                }
+            }
+
+            // удаляем фрукты ушедшие за экран
+            if(f.y>canvas.height) fruits.splice(i,1);
+        });
+    }
+
+    confetti.forEach((c,i)=>{
+        c.y+=c.speed;
+        if(c.y>canvas.height) confetti.splice(i,1);
+    });
+}
+
+/* =========================
+   РИСОВАНИЕ
+========================= */
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // фон сад
+    ctx.fillStyle="#87CEEB";
+    ctx.fillRect(0,0,900,400);
+    ctx.fillStyle="#4CAF50";
+    ctx.fillRect(0,400,900,200);
+
+    // корзина плетёная
+    ctx.fillStyle="#8B4513";
+    ctx.fillRect(basket.x-basket.width/2,basket.y-basket.height/2,basket.width,basket.height);
+    ctx.strokeStyle="#5A2D0C";
+    ctx.lineWidth=4;
+    ctx.strokeRect(basket.x-basket.width/2,basket.y-basket.height/2,basket.width,basket.height);
+    ctx.beginPath();
+    ctx.arc(basket.x,basket.y-basket.height/2,100,Math.PI,0);
+    ctx.stroke();
+
+    // текст счет
+    ctx.fillStyle="black";
+    ctx.font="24px Comic Sans MS";
+    ctx.fillText("Счёт: "+score,20,40);
+    ctx.fillText("Жизни: "+lives,20,70);
+
+    // фрукты
+    fruits.forEach(f=>{
+        ctx.drawImage(fruitImages[f.type],f.x-45,f.y-45,90,90);
+    });
+
+    // квиз
+    if(quizActive){
+        ctx.fillStyle="rgba(255,255,255,0.95)";
+        ctx.fillRect(100,100,700,400);
+        let q=currentQuiz[quizStep];
+        ctx.fillStyle="black";
+        ctx.fillText(q.q,150,170);
+        q.a.forEach((opt,i)=>{
+            let color="#4CAF50";
+            if(showingAnswer){
+                if(i===q.c) color="#2ecc71";
+                else if(i!==q.c) color="#e74c3c";
+            }
+            ctx.fillStyle=color;
+            ctx.fillRect(200,220+i*70,500,50);
+            ctx.fillStyle="white";
+            ctx.fillText(opt,220,255+i*70);
+        });
+    }
+
+    // победа
+    if(victory){
+        ctx.fillStyle="rgba(255,255,255,0.9)";
+        ctx.fillRect(250,200,400,200);
+        ctx.fillStyle="green";
+        ctx.font="40px Comic Sans MS";
+        ctx.fillText("ПОБЕДА!",340,280);
+    }
+
+    // конфетти
+    confetti.forEach(c=>{
+        ctx.fillStyle=c.color;
+        ctx.fillRect(c.x,c.y,c.size,c.size);
+    });
+}
+
+/* =========================
+   УПРАВЛЕНИЕ
+========================= */
+canvas.addEventListener("click",e=>{
+    if(!audioCtx){initSound(); initMusic();}
+    if(quizActive){
+        let y=e.offsetY;
+        for(let i=0;i<3;i++){
+            if(y>220+i*70 && y<270+i*70) answer(i);
+        }
+    }
+});
+
+document.addEventListener("keydown",e=>{
+    if(!gameActive || quizActive) return;
+    if(e.key==="ArrowLeft") basket.x-=20;
+    if(e.key==="ArrowRight") basket.x+=20;
+});
+
+function loop(){update();draw();requestAnimationFrame(loop);}
+loop();
+</script>
+
+</body>
+</html>
